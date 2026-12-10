@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { getExcludedUsernames } from "./exclusions.js";
 import { CandidateSource, scoreCandidate } from "./scoring.js";
 
 export type SearchMode = "standard" | "short" | "four";
@@ -112,7 +113,10 @@ function pushTopCandidate(heap: Candidate[], candidate: Candidate, limit: number
   }
 }
 
-async function generateFourCharacterCandidates(maxCandidates: number): Promise<Candidate[]> {
+async function generateFourCharacterCandidates(
+  maxCandidates: number,
+  excluded: Set<string>
+): Promise<Candidate[]> {
   const curated = new Map<string, Candidate>();
   const lists = await Promise.all(WORD_LISTS.map(async ([fileName, source]) => ({
     source,
@@ -121,7 +125,7 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
 
   for (const { source, words } of lists) {
     for (const word of words) {
-      if (word.length === 4 && isCandidate(word) && !curated.has(word)) {
+      if (word.length === 4 && isCandidate(word) && !excluded.has(word) && !curated.has(word)) {
         curated.set(word, makeCandidate(word, source));
       }
     }
@@ -144,7 +148,7 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
       for (const third of ALPHANUMERIC) {
         for (const fourth of ALPHANUMERIC) {
           const username = first + second + third + fourth;
-          if (curated.has(username)) continue;
+          if (excluded.has(username) || curated.has(username)) continue;
 
           const hasDigits = /[0-9]/.test(username);
           const candidate = makeCandidate(
@@ -170,9 +174,10 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
 
 export async function generateCandidates(options: CandidateOptions): Promise<Candidate[]> {
   const mode = options.mode ?? "standard";
+  const excluded = await getExcludedUsernames();
 
   if (mode === "four") {
-    return generateFourCharacterCandidates(options.maxCandidates);
+    return generateFourCharacterCandidates(options.maxCandidates, excluded);
   }
 
   const candidates = new Map<string, Candidate>();
@@ -183,7 +188,7 @@ export async function generateCandidates(options: CandidateOptions): Promise<Can
 
   const add = (raw: string, source: CandidateSource) => {
     const username = raw.toLowerCase().trim();
-    if (!isCandidate(username)) return;
+    if (!isCandidate(username) || excluded.has(username)) return;
     if (username.length < minLength || username.length > maxLength) return;
     if (candidates.has(username)) return;
     candidates.set(username, makeCandidate(username, source));
