@@ -11,7 +11,7 @@ describe("generateCandidates", () => {
 
     const byName = new Map(candidates.map((candidate) => [candidate.username, candidate]));
     expect(byName.get("lumen")?.source).toBe("dictionary");
-    expect(byName.get("dobro")?.source).toBe("russian-translit");
+    expect(byName.has("dobro")).toBe(false);
     expect(byName.get("pavel")?.source).toBe("given-name");
     expect(byName.get("durov")?.source).toBe("surname");
     expect(byName.get("akira")?.source).toBe("asian-translit");
@@ -20,6 +20,7 @@ describe("generateCandidates", () => {
     expect(byName.get("dayso")?.source).toBe("brandable");
     expect(byName.get("siliun")?.source).toBe("brandable");
     expect(candidates.every((candidate) => candidate.username.length >= 5 && candidate.username.length <= 8)).toBe(true);
+    expect(candidates.some((candidate) => candidate.username === "dobro")).toBe(false);
   });
 
   it("does not create random visual substitutions during ordinary Basic searches", async () => {
