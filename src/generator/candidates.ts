@@ -130,8 +130,12 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
   // Every valid 4-character Basic-shaped combination is generated locally:
   // first character a-z, followed by any a-z or 0-9 characters.
   // This is a suggestion space only; Telegram's Basic checker rejects 4 chars.
-  const letterLimit = Math.max(1, Math.floor(maxCandidates * 0.72));
-  const numberLimit = Math.max(0, maxCandidates - letterLimit);
+  // Reserve capacity for curated names and for mixed letter/digit patterns so
+  // that the final shortlist does not silently discard one entire category.
+  const curatedLimit = Math.floor(maxCandidates * 0.5);
+  const remaining = maxCandidates - curatedLimit;
+  const letterLimit = Math.floor(remaining / 2);
+  const numberLimit = remaining - letterLimit;
   const letterHeap: Candidate[] = [];
   const numberHeap: Candidate[] = [];
 
@@ -157,9 +161,11 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
     }
   }
 
-  return [...curated.values(), ...letterHeap, ...numberHeap]
+  const curatedTop = [...curated.values()]
     .sort(compareCandidates)
-    .slice(0, maxCandidates);
+    .slice(0, curatedLimit);
+
+  return [...curatedTop, ...letterHeap, ...numberHeap].sort(compareCandidates);
 }
 
 export async function generateCandidates(options: CandidateOptions): Promise<Candidate[]> {
