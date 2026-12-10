@@ -3,8 +3,12 @@ export type CandidateSource =
   | "russian-translit"
   | "given-name"
   | "surname"
-  | "visual-mutation"
+  | "asian-translit"
+  | "mythology"
+  | "anime"
   | "brandable"
+  | "short-alphanumeric"
+  | "visual-mutation"
   | "constructed";
 
 export interface ScoreBreakdown {
@@ -21,14 +25,18 @@ const VOWELS = new Set(["a", "e", "i", "o", "u", "y"]);
 export function scoreCandidate(username: string, source: CandidateSource): ScoreBreakdown {
   const name = username.toLowerCase();
   const chars = [...name];
-  const vowelCount = chars.filter((char) => VOWELS.has(char)).length;
-  const vowelRatio = chars.length ? vowelCount / chars.length : 0;
+  const letters = chars.filter((char) => /^[a-z]$/.test(char));
+  const vowelCount = letters.filter((char) => VOWELS.has(char)).length;
+  const vowelRatio = letters.length ? vowelCount / letters.length : 0;
   const uniqueRatio = new Set(chars).size / Math.max(1, chars.length);
+  const digitCount = chars.filter((char) => /^[0-9]$/.test(char)).length;
 
   let longestConsonantRun = 0;
   let currentRun = 0;
   for (const char of chars) {
-    if (VOWELS.has(char)) {
+    if (!/^[a-z]$/.test(char)) {
+      currentRun = 0;
+    } else if (VOWELS.has(char)) {
       currentRun = 0;
     } else {
       currentRun += 1;
@@ -38,13 +46,15 @@ export function scoreCandidate(username: string, source: CandidateSource): Score
 
   const vowelFit = Math.max(0, 100 - Math.abs(vowelRatio - 0.40) * 190);
   const clusterPenalty = Math.max(0, longestConsonantRun - 2) * 22;
-  const pronunciation = Math.max(5, Math.min(100, vowelFit - clusterPenalty));
+  const pronunciation = Math.max(5, Math.min(100, vowelFit - clusterPenalty - digitCount * 8));
 
   const isPalindrome = name === [...name].reverse().join("");
   const alternatesVowelsAndConsonants = chars.length > 3
-    && chars.every((char, index) => index === 0 || VOWELS.has(char) !== VOWELS.has(chars[index - 1]!));
+    && chars.every((char, index) => index === 0
+      || (!/^[a-z]$/.test(char) || !/^[a-z]$/.test(chars[index - 1]!))
+      || VOWELS.has(char) !== VOWELS.has(chars[index - 1]!));
   const duplicatePenalty = (1 - uniqueRatio) * 34;
-  const hasBalancedLetters = vowelCount > 0 && vowelCount < chars.length;
+  const hasBalancedLetters = vowelCount > 0 && vowelCount < letters.length;
   const visual = Math.max(
     8,
     Math.min(
@@ -55,32 +65,37 @@ export function scoreCandidate(username: string, source: CandidateSource): Score
         + (isPalindrome ? 10 : 0)
         + (alternatesVowelsAndConsonants ? 5 : 0)
         - duplicatePenalty
+        - digitCount * 7
     )
   );
 
-  // Meaningful words and real name patterns dominate. Generated constructions
-  // remain supported for compatibility, but are intentionally scored low.
   const lexicalBySource: Record<CandidateSource, number> = {
     dictionary: 100,
     "russian-translit": 99,
     "given-name": 98,
+    "asian-translit": 97,
+    mythology: 97,
     surname: 96,
+    anime: 95,
+    brandable: 74,
+    "short-alphanumeric": 58,
     "visual-mutation": 42,
-    brandable: 48,
     constructed: 24
   };
   const lexical = lexicalBySource[source];
 
+  // Five characters are the main target; four-character suggestions are
+  // generated separately and are not checked as Basic usernames.
   const rarityByLength: Record<number, number> = {
-    4: 100,
+    4: 96,
     5: 100,
-    6: 92,
-    7: 79,
-    8: 67,
-    9: 55,
-    10: 45
+    6: 88,
+    7: 74,
+    8: 62,
+    9: 52,
+    10: 44
   };
-  const rarity = rarityByLength[name.length] ?? Math.max(20, 45 - Math.max(0, name.length - 10) * 3);
+  const rarity = rarityByLength[name.length] ?? Math.max(20, 44 - Math.max(0, name.length - 10) * 3);
 
   const brandability = Math.max(
     5,
