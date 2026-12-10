@@ -1,4 +1,9 @@
-import { Candidate, generateCandidates, SearchMode } from "../generator/candidates.js";
+import {
+  Candidate,
+  FOUR_CHARACTER_SPACE_SIZE,
+  generateCandidates,
+  SearchMode
+} from "../generator/candidates.js";
 import {
   TelegramCheckError,
   TelegramFloodWaitError,
@@ -32,6 +37,7 @@ export interface SearchProgress {
 
 export interface SearchSummary extends SearchProgress {
   results: AvailableCandidate[];
+  candidateSuggestions: Candidate[];
   occupiedCandidates: Candidate[];
   startedAt: string;
   finishedAt: string;
@@ -42,6 +48,33 @@ export interface SearchSummary extends SearchProgress {
   candidatesGenerated: number;
 }
 
+function compareCandidates(left: Candidate, right: Candidate): number {
+  return right.score.total - left.score.total
+    || left.username.length - right.username.length
+    || left.username.localeCompare(right.username);
+}
+
+function selectFourCharacterSuggestions(candidates: Candidate[], limit: number): Candidate[] {
+  const numeric = candidates.filter((candidate) => candidate.source === "short-alphanumeric");
+  const named = candidates.filter((candidate) => candidate.source !== "short-alphanumeric");
+  const numericLimit = Math.min(numeric.length, Math.ceil(limit * 0.35));
+  const namedLimit = Math.min(named.length, limit - numericLimit);
+  const selected = [
+    ...named.slice(0, namedLimit),
+    ...numeric.slice(0, numericLimit)
+  ];
+
+  if (selected.length < limit) {
+    const selectedNames = new Set(selected.map((candidate) => candidate.username));
+    for (const candidate of candidates) {
+      if (selected.length >= limit) break;
+      if (!selectedNames.has(candidate.username)) selected.push(candidate);
+    }
+  }
+
+  return selected.sort(compareCandidates).slice(0, limit);
+}
+
 export async function runDeepSearch(
   checker: TelegramUsernameChecker,
   options: SearchOptions,
@@ -50,12 +83,13 @@ export async function runDeepSearch(
   const startedAt = new Date().toISOString();
   const startedClock = Date.now();
   const deadline = startedClock + options.durationMs;
+  const mode = options.mode ?? "standard";
 
   const candidates = await generateCandidates({
     minLength: options.minLength,
     maxLength: options.maxLength,
     maxCandidates: options.maxCandidates,
-    mode: options.mode ?? "standard"
+    mode
   });
 
   const progress: SearchProgress = {
@@ -65,10 +99,11 @@ export async function runDeepSearch(
     purchaseRequired: 0,
     invalid: 0,
     unknown: 0,
-    notBasicLength: 0
+    notBasicLength: mode === "four" ? FOUR_CHARACTER_SPACE_SIZE : 0
   };
 
   const results: AvailableCandidate[] = [];
+  const candidateSuggestions: Candidate[] = [];
   const occupiedCandidates: Candidate[] = [];
   let stopReason: SearchSummary["stopReason"] = "candidate_pool_exhausted";
   let floodWaitSeconds: number | undefined;
@@ -86,10 +121,10 @@ export async function runDeepSearch(
       break;
     }
 
-    // Four-character names are excluded by the official Basic username rules.
-    // They are never sent to Telegram and never represented as free.
-    if (candidate.username.length < 5) {
-      progress.notBasicLength += 1;
+    // Four-character suggestions are generated locally. They are never sent
+    // to account.checkUsername and are never labelled free or claimable.
+    if (candidate.username.length === 4) {
+      candidateSuggestions.push(candidate);
       continue;
     }
 
@@ -143,20 +178,15 @@ export async function runDeepSearch(
   }
 
   await onProgress?.({ ...progress });
-  results.sort((left, right) =>
-    right.score.total - left.score.total
-    || left.username.length - right.username.length
-    || left.username.localeCompare(right.username)
-  );
-  occupiedCandidates.sort((left, right) =>
-    right.score.total - left.score.total
-    || left.username.length - right.username.length
-    || left.username.localeCompare(right.username)
-  );
+  results.sort(compareCandidates);
+  occupiedCandidates.sort(compareCandidates);
 
   return {
     ...progress,
     results: results.slice(0, options.resultLimit),
+    candidateSuggestions: mode === "four"
+      ? selectFourCharacterSuggestions(candidateSuggestions, options.resultLimit)
+      : [],
     occupiedCandidates: occupiedCandidates.slice(0, options.watchCandidatesLimit),
     startedAt,
     finishedAt: new Date().toISOString(),
@@ -164,6 +194,6 @@ export async function runDeepSearch(
     stopReason,
     floodWaitSeconds,
     errorMessage,
-    candidatesGenerated: candidates.length
+    candidatesGenerated: mode === "four" ? FOUR_CHARACTER_SPACE_SIZE : candidates.length
   };
 }

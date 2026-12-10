@@ -14,7 +14,9 @@ import { TelegramUsernameChecker } from "./telegram/checker.js";
 const mainKeyboard = new Keyboard()
   .text("🔎 Обычный поиск").text("⚡ Короткие 5–6")
   .row()
-  .text("4️⃣ Правила 4 символов").text("✅ Проверить имя")
+  .text("🧬 Ultra 4").text("4️⃣ Правила 4 символов")
+  .row()
+  .text("✅ Проверить имя")
   .row()
   .text("👁 Список наблюдения").text("🛑 Остановить поиск")
   .row()
@@ -34,6 +36,16 @@ function parseFindArguments(
   mode: SearchMode
 ): { minLength: number; maxLength: number; resultLimit: number; mode: SearchMode } {
   const trimmed = raw.trim();
+  if (mode === "four") {
+    const defaultLimit = Math.min(50, Math.max(25, config.maxResults));
+    const requestedLimit = trimmed ? Number(trimmed) : defaultLimit;
+    if ((trimmed && !/^[0-9]{1,2}$/.test(trimmed))
+      || requestedLimit < 1 || requestedLimit > 50) {
+      throw new Error("Для Ultra 4 укажи количество вариантов от 1 до 50, например /ultra4 30.");
+    }
+    return { minLength: 4, maxLength: 4, resultLimit: requestedLimit, mode };
+  }
+
   if (!trimmed) {
     return {
       minLength: 5,
@@ -134,8 +146,12 @@ function sourceLabel(source: string): string {
     "russian-translit": "русское слово в латинице",
     "given-name": "имя",
     surname: "фамилия",
+    "asian-translit": "азиатское имя / романизация",
+    mythology: "мифология",
+    anime: "имя персонажа из аниме",
+    brandable: "фонетическая брендовая комбинация",
+    "short-alphanumeric": "буквенно-цифровое сочетание",
     "visual-mutation": "вариант написания",
-    brandable: "брендовая комбинация",
     constructed: "составное имя"
   };
   return labels[source] ?? source;
@@ -144,11 +160,12 @@ function sourceLabel(source: string): string {
 const fourCharacterInfo = [
   "Режим четырёхсимвольных имён",
   "",
-  "Здесь есть ограничение самого Telegram: бесплатный Basic username должен содержать 5–32 символа.",
-  "Поэтому имя из 4 символов нельзя подтвердить как свободное Basic-имя через официальный метод проверки.",
-  "Я не буду помечать такие варианты как бесплатные или обещать, что их можно забрать.",
+  "У Telegram Basic username должен содержать 5–32 символа. account.checkUsername не подтверждает четырёхсимвольные варианты.",
+  "Ultra 4 локально перебирает все сочетания из a-z и 0-9: первый символ — буква, остальные — буква или цифра.",
+  "Это 1 213 056 комбинаций. В ответе показывается короткий рейтинг лучших вариантов, а не весь список.",
+  "Telegram API для четырёхсимвольных вариантов не вызывается: они не помечаются свободными, занятыми или доступными для покупки.",
   "",
-  "Чтобы найти максимально короткое свободное имя, используй режим «Короткие 5–6»."
+  "Для реального бесплатного Basic username используй «Короткие 5–6» или обычный поиск."
 ].join("\n");
 
 export function createBot(checker: TelegramUsernameChecker): Bot {
@@ -163,18 +180,19 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
         "",
         "Кнопки внизу:",
         "🔎 Обычный поиск — имена 5–8 символов.",
-        "⚡ Короткие 5–6 — в первую очередь самые короткие осмысленные слова и имена.",
-        "4️⃣ Правила 4 символов — почему их нельзя подтвердить как бесплатные Basic usernames.",
+        "⚡ Короткие 5–6 — приоритет пятисимвольным словам и именам.",
+        "🧬 Ultra 4 — локально перебрать все сочетания из букв и цифр, без проверки доступности.",
+        "4️⃣ Правила 4 символов — ограничения Telegram для Basic usernames.",
         "✅ Проверить имя — проверить один username.",
         "👁 Список наблюдения — занятые имена, которые перепроверяются.",
         "🛑 Остановить поиск — остановить текущий поиск.",
         "🆔 Мой ID — показать числовой ID.",
         "",
-        "Генератор использует английские слова, транслитерацию русских слов, имена и фамилии.",
+        "Источники: английские и русские слова, японские/китайские/корейские романизации, мифология, аниме, имена, фамилии и фонетические сочетания.",
         "Свободным результат считается только после подтверждения Telegram. Покупка через Fragment и неизвестные статусы не считаются свободными.",
         "",
         "Клавиатуру можно свернуть стандартной кнопкой Telegram; /menu снова покажет её.",
-        "Слэш-команды тоже поддерживаются: /find, /short, /check, /cancel, /watchlist, /unwatch, /id, /four, /menu."
+        "Слэш-команды тоже поддерживаются: /find, /short, /ultra4, /check, /cancel, /watchlist, /unwatch, /id, /four, /menu."
       ].join("\n"),
       { reply_markup: mainKeyboard }
     );
@@ -244,18 +262,20 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
       return;
     }
 
-    const cooldown = await checker.getCooldownStatus();
-    if (cooldown.waitSeconds > 0) {
-      const until = new Date(cooldown.blockedUntil).toLocaleString();
-      const hours = Math.floor(cooldown.waitSeconds / 3_600);
-      const minutes = Math.floor((cooldown.waitSeconds % 3_600) / 60);
-      await ctx.reply(
-        "Telegram временно запретил новые проверки. UserFind ничего не отправляет в API до окончания паузы.\n"
-          + "Осталось примерно: " + hours + " ч. " + minutes + " мин.\n"
-          + "Повторная попытка будет доступна после: " + until,
-        { reply_markup: mainKeyboard }
-      );
-      return;
+    if (mode !== "four") {
+      const cooldown = await checker.getCooldownStatus();
+      if (cooldown.waitSeconds > 0) {
+        const until = new Date(cooldown.blockedUntil).toLocaleString();
+        const hours = Math.floor(cooldown.waitSeconds / 3_600);
+        const minutes = Math.floor((cooldown.waitSeconds % 3_600) / 60);
+        await ctx.reply(
+          "Telegram временно запретил новые проверки. UserFind ничего не отправляет в API до окончания паузы.\n"
+            + "Осталось примерно: " + hours + " ч. " + minutes + " мин.\n"
+            + "Повторная попытка будет доступна после: " + until,
+          { reply_markup: mainKeyboard }
+        );
+        return;
+      }
     }
 
     const controller = new AbortController();
@@ -268,9 +288,15 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
     try {
       statusMessage = await ctx.reply(
         [
-          mode === "short" ? "Подготовка короткого поиска…" : "Подготовка обычного поиска…",
-          "Диапазон: " + args.minLength + "–" + args.maxLength,
-          "Приоритет: осмысленные слова, русская транслитерация, имена и фамилии.",
+          mode === "four"
+            ? "Подготовка Ultra 4 — локальная генерация сочетаний…"
+            : mode === "short"
+              ? "Подготовка короткого поиска…"
+              : "Подготовка обычного поиска…",
+          "Диапазон: " + (mode === "four" ? "ровно 4 символа" : args.minLength + "–" + args.maxLength),
+          mode === "four"
+            ? "Перебор выполняется локально; запросов к Telegram не будет."
+            : "Приоритет: пять символов, осмысленные слова, имена и романизации.",
           "Время: до " + Math.round(config.searchDurationMs / 60_000) + " минут."
         ].join("\n")
       );
@@ -300,61 +326,95 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
       );
 
       const storageWarnings: string[] = [];
-      try {
-        await appendSearchHistory(summary);
-      } catch (error) {
-        console.error("Could not save search history:", error);
-        storageWarnings.push("Историю поиска не удалось сохранить.");
-      }
-
       let watchedCount = 0;
-      try {
-        watchedCount = await mergeWatchedCandidates(summary.occupiedCandidates, config.watchMaxEntries);
-      } catch (error) {
-        console.error("Could not update release watchlist:", error);
-        storageWarnings.push("Список наблюдения не удалось обновить.");
+      if (mode !== "four") {
+        try {
+          await appendSearchHistory(summary);
+        } catch (error) {
+          console.error("Could not save search history:", error);
+          storageWarnings.push("Историю поиска не удалось сохранить.");
+        }
+
+        try {
+          watchedCount = await mergeWatchedCandidates(summary.occupiedCandidates, config.watchMaxEntries);
+        } catch (error) {
+          console.error("Could not update release watchlist:", error);
+          storageWarnings.push("Список наблюдения не удалось обновить.");
+        }
       }
 
-      const modeLabel = mode === "short" ? "Короткий поиск (5–6)" : "Обычный поиск (5–8 по умолчанию)";
+      const modeLabel = mode === "four"
+        ? "Ultra 4 — полный локальный перебор"
+        : mode === "short"
+          ? "Короткий поиск (5–6)"
+          : "Обычный поиск (5–8 по умолчанию)";
       const lines = [
         "UserFind — поиск завершён",
         "",
         "Режим: " + modeLabel,
-        "Проверено: " + summary.checked,
-        "Подтверждённо свободны: " + summary.available,
-        "Заняты: " + summary.occupied,
-        "Требуют покупки (не бесплатные): " + summary.purchaseRequired,
-        "Отклонены Telegram (invalid / reserved): " + summary.invalid,
-        "Неизвестные ошибки: " + summary.unknown,
-        "Вне Basic (4 символа): " + summary.notBasicLength,
-        "Кандидатов сгенерировано: " + summary.candidatesGenerated,
-        "Добавлено в список наблюдения: " + watchedCount,
-        "Интервал перепроверки: " + Math.round(config.watchIntervalMs / 3_600_000) + " ч.",
+        ...(mode === "four"
+          ? [
+              "Перебрано комбинаций: " + summary.candidatesGenerated.toLocaleString("en-US"),
+              "Алфавит: a-z + 0-9; первый символ — буква.",
+              "Проверок Telegram: 0 (локальная генерация).",
+              "Эти четырёхсимвольные варианты не проверены и не являются подтверждёнными свободными именами."
+            ]
+          : [
+              "Проверено: " + summary.checked,
+              "Подтверждённо свободны: " + summary.available,
+              "Заняты: " + summary.occupied,
+              "Требуют покупки (не бесплатные): " + summary.purchaseRequired,
+              "Отклонены Telegram (invalid / reserved): " + summary.invalid,
+              "Неизвестные ошибки: " + summary.unknown,
+              "Вне Basic (4 символа): " + summary.notBasicLength,
+              "Кандидатов сгенерировано: " + summary.candidatesGenerated,
+              "Добавлено в список наблюдения: " + watchedCount,
+              "Интервал перепроверки: " + Math.round(config.watchIntervalMs / 3_600_000) + " ч."
+            ]),
         "Время: " + Math.round(summary.elapsedMs / 1000) + " сек."
       ];
 
-      if (summary.stopReason === "telegram_flood_wait") {
-        const cooldownStatus = await checker.getCooldownStatus();
-        const until = cooldownStatus.blockedUntil
-          ? new Date(cooldownStatus.blockedUntil).toLocaleString()
-          : "время не определено";
-        lines.push(
-          "Остановлено по FLOOD_WAIT (" + summary.floodWaitSeconds + " сек.).",
-          "Новые MTProto-проверки заблокированы до: " + until + ". Не перезапускай поиск до окончания паузы."
-        );
-      } else if (summary.stopReason === "telegram_error") {
-        lines.push("Остановлено из-за ошибки Telegram: " + (summary.errorMessage ?? "неизвестная ошибка"));
-      } else if (summary.stopReason === "time_budget_reached") {
-        lines.push("Остановлено по ограничению времени.");
-      } else if (summary.stopReason === "cancelled") {
-        lines.push("Поиск остановлен владельцем.");
-      } else {
-        lines.push("Кандидаты закончились.");
+      if (mode !== "four") {
+        if (summary.stopReason === "telegram_flood_wait") {
+          const cooldownStatus = await checker.getCooldownStatus();
+          const until = cooldownStatus.blockedUntil
+            ? new Date(cooldownStatus.blockedUntil).toLocaleString()
+            : "время не определено";
+          lines.push(
+            "Остановлено по FLOOD_WAIT (" + summary.floodWaitSeconds + " сек.).",
+            "Новые MTProto-проверки заблокированы до: " + until + ". Не перезапускай поиск до окончания паузы."
+          );
+        } else if (summary.stopReason === "telegram_error") {
+          lines.push("Остановлено из-за ошибки Telegram: " + (summary.errorMessage ?? "неизвестная ошибка"));
+        } else if (summary.stopReason === "time_budget_reached") {
+          lines.push("Остановлено по ограничению времени.");
+        } else if (summary.stopReason === "cancelled") {
+          lines.push("Поиск остановлен владельцем.");
+        } else {
+          lines.push("Кандидаты закончились.");
+        }
       }
 
       if (storageWarnings.length) lines.push("", ...storageWarnings);
 
-      if (summary.results.length) {
+      if (mode === "four") {
+        if (summary.candidateSuggestions.length) {
+          lines.push("", "Лучшие варианты (локально сгенерированы, НЕ ПРОВЕРЕНЫ):");
+          summary.candidateSuggestions.forEach((candidate, index) => {
+            lines.push(
+              "",
+              (index + 1) + ". @" + candidate.username + " — качество " + candidate.score.total + "/100",
+              "Тип: " + sourceLabel(candidate.source)
+            );
+          });
+        } else {
+          lines.push("", "Не удалось сформировать список четырёхсимвольных вариантов.");
+        }
+        lines.push(
+          "",
+          "Важно: Telegram Basic username начинается с 5 символов. Ultra 4 не проверяет Fragment и не определяет, свободно ли collectible-имя."
+        );
+      } else if (summary.results.length) {
         lines.push("", "Лучшие результаты, подтверждённые Telegram как свободные:");
         summary.results.forEach((result, index) => {
           lines.push(
@@ -437,7 +497,7 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
       [
         "UserFind — поиск коротких и осмысленных Telegram username.",
         "",
-        "Используй кнопки под полем ввода: обычный поиск, короткий поиск, проверка одного имени и список наблюдения.",
+        "Используй кнопки под полем ввода: обычный поиск, короткие имена, Ultra 4, проверка одного имени и список наблюдения.",
         "",
         "Свободными считаются только имена, подтверждённые Telegram. Неизвестные и требующие покупки варианты исключаются."
       ].join("\n"),
@@ -463,6 +523,9 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
   });
   bot.command("short", async (ctx) => {
     await startSearch(ctx, String(ctx.match ?? ""), "short");
+  });
+  bot.command("ultra4", async (ctx) => {
+    await startSearch(ctx, String(ctx.match ?? ""), "four");
   });
 
   bot.command("watchlist", showWatchlist);
@@ -493,6 +556,7 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
   // Reply-keyboard buttons: no slash commands are required for normal use.
   bot.hears("🔎 Обычный поиск", async (ctx) => startSearch(ctx, "", "standard"));
   bot.hears("⚡ Короткие 5–6", async (ctx) => startSearch(ctx, "", "short"));
+  bot.hears("🧬 Ultra 4", async (ctx) => startSearch(ctx, "", "four"));
   bot.hears("4️⃣ Правила 4 символов", async (ctx) => {
     await ctx.reply(fourCharacterInfo, { reply_markup: mainKeyboard });
   });
@@ -542,6 +606,7 @@ export async function startBot(bot: Bot): Promise<void> {
     { command: "menu", description: "Show the keyboard menu" },
     { command: "find", description: "Standard search for free usernames" },
     { command: "short", description: "Short meaningful usernames (5–6)" },
+    { command: "ultra4", description: "Offline four-character letter/digit suggestions" },
     { command: "four", description: "Why four-character names are not Basic" },
     { command: "check", description: "Check one username" },
     { command: "cancel", description: "Cancel the active search" },

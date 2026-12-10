@@ -24,6 +24,10 @@ jobs:
           test -f dist/data/words-ru-latin.txt
           test -f dist/data/names-given.txt
           test -f dist/data/names-surname.txt
+          test -f dist/data/words-asian-latin.txt
+          test -f dist/data/names-mythology.txt
+          test -f dist/data/names-anime.txt
+          test -f dist/data/words-brandable.txt
           test ! -d dist/tests
       - run: npm test
       - name: Audit production and development dependencies
