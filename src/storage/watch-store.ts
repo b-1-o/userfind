@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { Candidate } from "../generator/candidates.js";
+import { getExcludedUsernames } from "../generator/exclusions.js";
 
 export interface WatchedUsername {
   username: string;
@@ -25,11 +26,13 @@ async function readAll(): Promise<WatchedUsername[]> {
     const raw = await readFile(watchPath, "utf8");
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
+    const excluded = await getExcludedUsernames();
 
     return parsed.filter((item): item is WatchedUsername => {
       if (!item || typeof item !== "object") return false;
       const entry = item as Record<string, unknown>;
       return typeof entry.username === "string"
+        && !excluded.has(entry.username.toLowerCase())
         && /^[a-z][a-z0-9_]{4,31}$/.test(entry.username)
         && typeof entry.score === "number"
         && Number.isFinite(entry.score)
@@ -61,10 +64,11 @@ export async function mergeWatchedCandidates(
     const existing = await readAll();
     const byUsername = new Map(existing.map((entry) => [entry.username, entry]));
     const now = new Date().toISOString();
+    const excluded = await getExcludedUsernames();
 
     for (const candidate of candidates) {
       const username = candidate.username.toLowerCase();
-      if (!/^[a-z][a-z0-9_]{4,31}$/.test(username)) continue;
+      if (excluded.has(username) || !/^[a-z][a-z0-9_]{4,31}$/.test(username)) continue;
 
       const previous = byUsername.get(username);
       byUsername.set(username, {
