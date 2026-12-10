@@ -192,7 +192,7 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
         "Свободным результат считается только после подтверждения Telegram. Покупка через Fragment и неизвестные статусы не считаются свободными.",
         "",
         "Клавиатуру можно свернуть стандартной кнопкой Telegram; /menu снова покажет её.",
-        "Слэш-команды тоже поддерживаются: /find, /short, /check, /cancel, /watchlist, /unwatch, /id, /four, /menu."
+        "Слэш-команды тоже поддерживаются: /find, /short, /ultra4, /check, /cancel, /watchlist, /unwatch, /id, /four, /menu."
       ].join("\n"),
       { reply_markup: mainKeyboard }
     );
