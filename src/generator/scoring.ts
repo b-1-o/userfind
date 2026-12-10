@@ -51,8 +51,9 @@ export function scoreCandidate(username: string, source: CandidateSource): Score
   const isPalindrome = name === [...name].reverse().join("");
   const alternatesVowelsAndConsonants = chars.length > 3
     && chars.every((char, index) => index === 0
-      || (!/^[a-z]$/.test(char) || !/^[a-z]$/.test(chars[index - 1]!))
-      || VOWELS.has(char) !== VOWELS.has(chars[index - 1]!));
+      || (/^[a-z]$/.test(char)
+        && /^[a-z]$/.test(chars[index - 1]!)
+        && VOWELS.has(char) !== VOWELS.has(chars[index - 1]!)));
   const duplicatePenalty = (1 - uniqueRatio) * 34;
   const hasBalancedLetters = vowelCount > 0 && vowelCount < letters.length;
   const visual = Math.max(
