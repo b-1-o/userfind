@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { Api, TelegramClient } from "teleproto";
 import { FloodWaitError } from "teleproto/errors";
+import { isExcludedUsername } from "../generator/exclusions.js";
 import { loadTelegramCooldown, saveTelegramCooldown } from "./cooldown-store.js";
 
 export type UsernameStatus =
@@ -8,6 +9,7 @@ export type UsernameStatus =
   | "OCCUPIED"
   | "PURCHASE_REQUIRED"
   | "NOT_BASIC_LENGTH"
+  | "EXCLUDED"
   | "INVALID"
   | "UNKNOWN";
 
@@ -80,7 +82,7 @@ function getFloodWaitSeconds(error: unknown, message: string): number {
 
 function createLocalResult(
   username: string,
-  status: "INVALID" | "NOT_BASIC_LENGTH",
+  status: "INVALID" | "NOT_BASIC_LENGTH" | "EXCLUDED",
   detail: string
 ): UsernameCheckResult {
   return {
@@ -124,7 +126,7 @@ export class TelegramUsernameChecker {
     return { blockedUntil: this.blockedUntil, waitSeconds };
   }
 
-  check(input: string): Promise<UsernameCheckResult> {
+  async check(input: string): Promise<UsernameCheckResult> {
     const username = normalizeUsername(input);
 
     if (!/^[a-z][a-z0-9_]{3,31}$/.test(username)) {
@@ -133,6 +135,15 @@ export class TelegramUsernameChecker {
         "INVALID",
         "Telegram Basic usernames must start with a letter and contain 5–32 letters, digits or underscores."
       ));
+    }
+
+    // Explicitly excluded names never reach Telegram's API, even through /check.
+    if (await isExcludedUsername(username)) {
+      return createLocalResult(
+        username,
+        "EXCLUDED",
+        "This username is on UserFind's exclusion list and is skipped in all search and check modes."
+      );
     }
 
     // account.checkUsername only accepts 5–32 characters. Four-character names
