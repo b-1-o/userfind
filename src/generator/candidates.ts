@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CandidateSource, scoreCandidate } from "./scoring.js";
+import { isExcludedUsername } from "../username-policy.js";
 
 export type SearchMode = "standard" | "short" | "four";
 
@@ -121,7 +122,7 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
 
   for (const { source, words } of lists) {
     for (const word of words) {
-      if (word.length === 4 && isCandidate(word) && !curated.has(word)) {
+      if (word.length === 4 && isCandidate(word) && !isExcludedUsername(word) && !curated.has(word)) {
         curated.set(word, makeCandidate(word, source));
       }
     }
@@ -144,7 +145,7 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
       for (const third of ALPHANUMERIC) {
         for (const fourth of ALPHANUMERIC) {
           const username = first + second + third + fourth;
-          if (curated.has(username)) continue;
+          if (curated.has(username) || isExcludedUsername(username)) continue;
 
           const hasDigits = /[0-9]/.test(username);
           const candidate = makeCandidate(
@@ -183,7 +184,7 @@ export async function generateCandidates(options: CandidateOptions): Promise<Can
 
   const add = (raw: string, source: CandidateSource) => {
     const username = raw.toLowerCase().trim();
-    if (!isCandidate(username)) return;
+    if (!isCandidate(username) || isExcludedUsername(username)) return;
     if (username.length < minLength || username.length > maxLength) return;
     if (candidates.has(username)) return;
     candidates.set(username, makeCandidate(username, source));
