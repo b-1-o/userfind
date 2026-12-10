@@ -132,7 +132,7 @@ async function generateFourCharacterCandidates(maxCandidates: number): Promise<C
   // This is a suggestion space only; Telegram's Basic checker rejects 4 chars.
   // Reserve capacity for curated names and for mixed letter/digit patterns so
   // that the final shortlist does not silently discard one entire category.
-  const curatedLimit = Math.floor(maxCandidates * 0.5);
+  const curatedLimit = Math.min(curated.size, Math.floor(maxCandidates * 0.75));
   const remaining = maxCandidates - curatedLimit;
   const letterLimit = Math.floor(remaining / 2);
   const numberLimit = remaining - letterLimit;
