@@ -374,23 +374,25 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
         "Время: " + Math.round(summary.elapsedMs / 1000) + " сек."
       ];
 
-      if (summary.stopReason === "telegram_flood_wait") {
-        const cooldownStatus = await checker.getCooldownStatus();
-        const until = cooldownStatus.blockedUntil
-          ? new Date(cooldownStatus.blockedUntil).toLocaleString()
-          : "время не определено";
-        lines.push(
-          "Остановлено по FLOOD_WAIT (" + summary.floodWaitSeconds + " сек.).",
-          "Новые MTProto-проверки заблокированы до: " + until + ". Не перезапускай поиск до окончания паузы."
-        );
-      } else if (summary.stopReason === "telegram_error") {
-        lines.push("Остановлено из-за ошибки Telegram: " + (summary.errorMessage ?? "неизвестная ошибка"));
-      } else if (summary.stopReason === "time_budget_reached") {
-        lines.push("Остановлено по ограничению времени.");
-      } else if (summary.stopReason === "cancelled") {
-        lines.push("Поиск остановлен владельцем.");
-      } else {
-        lines.push("Кандидаты закончились.");
+      if (mode !== "four") {
+        if (summary.stopReason === "telegram_flood_wait") {
+          const cooldownStatus = await checker.getCooldownStatus();
+          const until = cooldownStatus.blockedUntil
+            ? new Date(cooldownStatus.blockedUntil).toLocaleString()
+            : "время не определено";
+          lines.push(
+            "Остановлено по FLOOD_WAIT (" + summary.floodWaitSeconds + " сек.).",
+            "Новые MTProto-проверки заблокированы до: " + until + ". Не перезапускай поиск до окончания паузы."
+          );
+        } else if (summary.stopReason === "telegram_error") {
+          lines.push("Остановлено из-за ошибки Telegram: " + (summary.errorMessage ?? "неизвестная ошибка"));
+        } else if (summary.stopReason === "time_budget_reached") {
+          lines.push("Остановлено по ограничению времени.");
+        } else if (summary.stopReason === "cancelled") {
+          lines.push("Поиск остановлен владельцем.");
+        } else {
+          lines.push("Кандидаты закончились.");
+        }
       }
 
       if (storageWarnings.length) lines.push("", ...storageWarnings);
