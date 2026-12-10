@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { Api, TelegramClient } from "teleproto";
 import { FloodWaitError } from "teleproto/errors";
 import { loadTelegramCooldown, saveTelegramCooldown } from "./cooldown-store.js";
+import { isExcludedUsername } from "../username-policy.js";
 
 export type UsernameStatus =
   | "AVAILABLE"
@@ -126,6 +127,14 @@ export class TelegramUsernameChecker {
 
   check(input: string): Promise<UsernameCheckResult> {
     const username = normalizeUsername(input);
+
+    if (isExcludedUsername(username)) {
+      return Promise.resolve(createLocalResult(
+        username,
+        "INVALID",
+        "This username is on the local exclusion list. UserFind will not check it or add it to monitoring."
+      ));
+    }
 
     if (!/^[a-z][a-z0-9_]{3,31}$/.test(username)) {
       return Promise.resolve(createLocalResult(

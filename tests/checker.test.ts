@@ -68,6 +68,18 @@ describe("TelegramUsernameChecker.check", () => {
     expect(result.detail).toContain("Fragment");
   });
 
+  it("does not call Telegram for locally excluded usernames", async () => {
+    const invoke = vi.fn().mockResolvedValue(true);
+    const checker = makeChecker(invoke);
+
+    const result = await checker.check("@DoBrO");
+
+    expect(result.username).toBe("dobro");
+    expect(result.status).toBe("INVALID");
+    expect(result.detail).toContain("exclusion list");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it("does not call Telegram for four-character names", async () => {
     const invoke = vi.fn().mockResolvedValue(true);
     const checker = makeChecker(invoke);

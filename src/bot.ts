@@ -574,7 +574,7 @@ export function createBot(checker: TelegramUsernameChecker): Bot {
       return;
     }
     pendingUsernameChecks.add(ctx.from!.id);
-    await ctx.reply("Отправь одно имя отдельным сообщением, например: pavel, durov, erik, dobro или sokol.", {
+    await ctx.reply("Отправь одно имя отдельным сообщением, например: pavel, durov, erik или sokol.", {
       reply_markup: mainKeyboard
     });
   });
