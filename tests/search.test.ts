@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { FOUR_CHARACTER_SPACE_SIZE } from "../src/generator/candidates.js";
 import { TelegramCheckError, TelegramUsernameChecker } from "../src/telegram/checker.js";
 import { runDeepSearch } from "../src/search/engine.js";
 
@@ -59,5 +60,27 @@ describe("runDeepSearch", () => {
     expect(summary.stopReason).toBe("cancelled");
     expect(summary.checked).toBe(0);
     expect(check).not.toHaveBeenCalled();
+  });
+
+  it("runs Ultra 4 completely offline and never calls Telegram", async () => {
+    const check = vi.fn();
+    const checker = { check } as unknown as TelegramUsernameChecker;
+
+    const summary = await runDeepSearch(checker, {
+      ...baseOptions,
+      minLength: 4,
+      maxLength: 4,
+      resultLimit: 20,
+      maxCandidates: 200,
+      mode: "four"
+    });
+
+    expect(check).not.toHaveBeenCalled();
+    expect(summary.checked).toBe(0);
+    expect(summary.available).toBe(0);
+    expect(summary.notBasicLength).toBe(FOUR_CHARACTER_SPACE_SIZE);
+    expect(summary.candidatesGenerated).toBe(FOUR_CHARACTER_SPACE_SIZE);
+    expect(summary.candidateSuggestions).toHaveLength(20);
+    expect(summary.candidateSuggestions.every((candidate) => candidate.username.length === 4)).toBe(true);
   });
 });
